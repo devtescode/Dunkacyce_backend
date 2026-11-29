@@ -1,6 +1,7 @@
 const express = require("express")
 const { adminExists, registerAdmin, loginAdmin, dashboardstats, getAllUsers } = require("../Controllers/admin.controllers")
 const { getAllCarts, getAllOrders } = require("../Controllers/admin.cart.controllers");
+const { getAdminPayments } = require("../Controllers/payments.controllers");
 const { verifyAdmin, verifySuperAdmin } = require("../middleware/adminAuth");
 const {
   listAdmins,
@@ -25,6 +26,7 @@ router.get("/users", verifyAdmin, getAllUsers);
 
 router.get("/carts", verifyAdmin, getAllCarts);
 router.get("/getorders", verifyAdmin, getAllOrders);
+router.get("/payments", verifyAdmin, getAdminPayments);
 
 // Compatibility aliases for the canonical /api/superadmin/admins endpoints
 router.get("/admins", verifySuperAdmin, listAdmins);

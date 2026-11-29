@@ -118,7 +118,7 @@ module.exports.loginAdmin = async (req, res) => {
       });
     }
 
-    if (admin.status === "blocked") {
+    if (admin.status === "blocked") { 
       return res.status(403).json({
         message: "Admin account is blocked",
       });

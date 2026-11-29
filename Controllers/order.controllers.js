@@ -1,5 +1,10 @@
 const Order = require("../Models/models/order.model");
 const crypto = require("crypto");
+const {
+  buildPaymentFilter,
+  mapPayment,
+  paymentSummary,
+} = require("../utils/paymentFilters");
 
 // GET USER PAID ORDERS
 const mongoose = require("mongoose");
@@ -65,7 +70,7 @@ module.exports.create = async (req, res) => {
             total,
             paymentMethod,
             reference,
-            paymentStatus: "Pending",
+            paymentStatus: "Unpaid",
             status: "Pending",
             deliveryFee: 100,
             amountPaid: 0,
@@ -90,42 +95,50 @@ module.exports.create = async (req, res) => {
 
 exports.getUserReceipts = async (req, res) => {
   try {
-    const userId = req.params.id;
+    const tokenUserId = req.user?.id || req.user?._id;
+    if (!tokenUserId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+    if (req.params.id && String(tokenUserId) !== String(req.params.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only view your own payment records",
+      });
+    }
+    if (!mongoose.Types.ObjectId.isValid(String(tokenUserId))) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user id",
+      });
+    }
 
-    console.log("USER ID:", userId);
+    const { filter, pagination } = await buildPaymentFilter(req.query, {
+      userId: String(tokenUserId),
+    });
 
-    // IMPORTANT: ensure ObjectId match
-    const orders = await Order.find({
-      userId: new mongoose.Types.ObjectId(userId),
-      paymentStatus: "Paid",
-    })
-      .sort({ createdAt: -1 })
-      .lean();
-
-    console.log("ORDERS FOUND:", orders.length);
+    const [orders, total, summary] = await Promise.all([
+      Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit)
+        .lean(),
+      Order.countDocuments(filter),
+      paymentSummary(Order, filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      orders: orders.map((o) => ({
-        _id: o._id,
-        total: o.total,
-        hostel: o.hostel,
-        room: o.room,
-        items: o.items,
-        paymentMethod: o.paymentMethod,
-        paymentStatus: o.paymentStatus,
-        reference: o.reference,
-        createdAt: o.createdAt,
-        paidAt: o.paidAt,
-        userId: o.userId,
-        // Durable delivery evidence kept for the user's records.
-        etaDeadlineAt: o.etaDeadlineAt ?? null,
-        deliveredBeforeDeadline: o.deliveredBeforeDeadline ?? null,
-        lateByMs: o.lateByMs ?? null,
-        etaMinutesUsed: o.etaMinutesUsed ?? null,
-        readyAtUsed: o.readyAtUsed ?? null,
-        deliveredBy: o.deliveredBy ?? null,
-      })),
+      orders: orders.map((order) => mapPayment(order)),
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        pages: total > 0 ? Math.ceil(total / pagination.limit) : 0,
+      },
+      summary,
     });
   } catch (err) {
     console.error("RECEIPT ERROR:", err);

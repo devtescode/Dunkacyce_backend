@@ -33,8 +33,10 @@ const orderSchema = new mongoose.Schema(
 
     paymentStatus: {
       type: String,
-      enum: ["Pending", "Paid", "Rejected"],
-      default: "Pending",
+      // "Pending" is kept only for legacy records; new checkouts are Unpaid
+      // until Paystack confirms the charge via webhook.
+      enum: ["Unpaid", "Paid", "Rejected", "Pending"],
+      default: "Unpaid",
     },
 
     status: {
